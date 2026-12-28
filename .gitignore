@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Local runtime & private student data (auto-generated with safe defaults on first run)
+data/
+
+# Local archives & environment files
+*.zip
+.env
+.env.*
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db

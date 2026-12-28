@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anexee Building Offline Attendance — LDCE Electrical</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="topbar-title">LDCE Electrical — Anexee Building</div>
+      <div class="topbar-sub">Zero-Internet Classroom Portal</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="sessionCard" class="card">
+      <div id="sessionBanner" class="session-banner">
+        <div>
+          <div class="session-subject" id="subjectText">Checking lecture status...</div>
+          <div class="session-meta" id="metaText">Please wait</div>
+        </div>
+        <span id="statusBadge" class="badge badge-closed">Closed</span>
+      </div>
+    </div>
+
+    <div id="closedState" class="card hidden">
+      <h2 class="card-title">Attendance is currently closed</h2>
+      <p class="muted">
+        Wait for your professor or CR to start today's attendance session. This page checks automatically every few seconds.
+      </p>
+      <button id="refreshBtn" class="btn btn-outline btn-sm" type="button">Check Again</button>
+    </div>
+
+    <div id="receiptCard" class="card hidden">
+      <div class="alert alert-success">Attendance Marked Successfully!</div>
+      <div id="receiptDetails"></div>
+      <p class="muted" style="margin-top: 12px;">
+        You can close this page and turn off classroom Wi-Fi so classmates can connect smoothly.
+      </p>
+    </div>
+
+    <form id="attendanceForm" class="card hidden" novalidate>
+      <h2 class="card-title">Mark Your Attendance</h2>
+
+      <div id="formError" class="alert alert-error hidden"></div>
+
+      <div class="field">
+        <label for="studentSearch">1. Search Your Roll No., Enrollment No., or Name</label>
+        <input
+          id="studentSearch"
+          type="text"
+          autocomplete="off"
+          placeholder="e.g. 109080 or enrollment no. or name"
+        />
+        <div id="suggestions" class="suggestions hidden"></div>
+      </div>
+
+      <div id="selectedStudentBox" class="student-pill hidden">
+        <div>
+          <div style="font-weight: 800;" id="selName"></div>
+          <div class="muted">
+            Enrollment: <strong id="selEnroll"></strong> &nbsp;|&nbsp; Roll No: <strong id="selRoll"></strong>
+          </div>
+        </div>
+        <button id="clearStudentBtn" type="button" class="btn btn-outline btn-sm">Change</button>
+      </div>
+
+      <div class="field">
+        <label for="boardCode">2. Enter 3-Digit Blackboard Code</label>
+        <input
+          id="boardCode"
+          type="text"
+          inputmode="numeric"
+          maxlength="3"
+          placeholder="3-digit code (e.g. 111, 222)"
+        />
+      </div>
+
+      <div class="field">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+          <label style="margin:0;">3. Draw Your Signature</label>
+          <button id="clearSigBtn" type="button" class="btn btn-outline btn-sm">Clear Sign</button>
+        </div>
+        <div class="sig-wrap">
+          <canvas id="studentSigCanvas" class="sig-canvas"></canvas>
+        </div>
+      </div>
+
+      <button id="submitBtn" type="submit" class="btn btn-primary btn-block">
+        Submit Attendance
+      </button>
+    </form>
+  </main>
+
+  <script src="/signature.js"></script>
+  <script src="/student.js"></script>
+</body>
+</html>
