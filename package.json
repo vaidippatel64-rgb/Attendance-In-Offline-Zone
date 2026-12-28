@@ -1,7 +1,7 @@
 {
-  "name": "anexee-offline-attendance",
+  "name": "attendance-in-offline-zone",
   "version": "1.0.0",
-  "description": "Zero-internet local Wi-Fi attendance portal with digital signatures and PDF/CSV export for LDCE Anexee Building",
+  "description": "Zero-internet local Wi-Fi attendance portal with digital signatures, browser-based customization, and PDF/CSV export",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -9,8 +9,9 @@
   "keywords": [
     "attendance",
     "offline",
-    "ldce",
-    "pwa"
+    "lan",
+    "classroom",
+    "pdf"
   ],
   "license": "ISC",
   "type": "commonjs",

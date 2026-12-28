@@ -64,9 +64,10 @@ app.get('/api/info', async (req, res) => {
     qrDataUrl = '';
   }
 
+  const publicSettings = store.getPublicSettings();
   res.json({
-    collegeName: store.settings.collegeName,
-    departmentName: store.settings.departmentName,
+    ...publicSettings,
+    settings: publicSettings,
     totalStudents: store.getRoster().length,
     lanUrls,
     primaryUrl,
@@ -148,6 +149,15 @@ app.post('/api/teacher/pin', requireTeacher, (req, res) => {
   }
 });
 
+app.post('/api/teacher/settings', requireTeacher, (req, res) => {
+  try {
+    const settings = store.updateBrandingSettings(req.body || {});
+    res.json({ ok: true, settings });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.get('/api/teacher/state', requireTeacher, async (req, res) => {
   const active = store.getActiveSession();
   const lanUrls = getLocalLanUrls(PORT);
@@ -163,6 +173,7 @@ app.get('/api/teacher/state', requireTeacher, async (req, res) => {
     activeSession: active,
     sessions: store.listSessions(),
     roster: store.getRoster(),
+    settings: store.getPublicSettings(),
     lanUrls,
     primaryUrl,
     qrDataUrl
@@ -283,7 +294,7 @@ app.get('/teacher', (req, res) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   const lanUrls = getLocalLanUrls(PORT);
-  console.log('\n=== Anexee Building Offline Attendance Portal Running ===');
+  console.log(`\n=== ${store.settings.portalTitle || 'Offline Attendance Portal'} Running ===`);
   console.log(`Local PC:       http://localhost:${PORT}`);
   console.log(`Teacher Panel:  http://localhost:${PORT}/teacher (Default PIN: ${store.settings.teacherPin})`);
   if (lanUrls.length > 0) {

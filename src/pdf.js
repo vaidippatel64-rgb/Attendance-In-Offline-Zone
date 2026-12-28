@@ -97,7 +97,7 @@ function streamAttendancePdf(res, { session, roster, settings, mode = 'all' }) {
       .font('Helvetica-Bold')
       .fontSize(13)
       .fillColor('#0f172a')
-      .text(settings.collegeName || 'L.D. College of Engineering, Ahmedabad', leftX, 32, {
+      .text(settings.collegeName || 'Offline Attendance Portal', leftX, 32, {
         width: pageWidth,
         align: 'center'
       });
@@ -106,7 +106,7 @@ function streamAttendancePdf(res, { session, roster, settings, mode = 'all' }) {
       .font('Helvetica')
       .fontSize(9.5)
       .fillColor('#475569')
-      .text(settings.departmentName || 'B.Tech Electrical Engineering (Anexee Building)', leftX, 49, {
+      .text(settings.departmentName || '', leftX, 49, {
         width: pageWidth,
         align: 'center'
       });
@@ -124,7 +124,7 @@ function streamAttendancePdf(res, { session, roster, settings, mode = 'all' }) {
     doc.font('Helvetica').text(session.date);
 
     doc.font('Helvetica-Bold').text(`Room / Faculty: `, leftX + 10, boxY + 25, { continued: true });
-    const roomFaculty = [session.room || 'Anexee Building', session.facultyName].filter(Boolean).join(' • ');
+    const roomFaculty = [session.room || settings.buildingName || 'Main Building', session.facultyName].filter(Boolean).join(' • ');
     doc.font('Helvetica').text(roomFaculty);
 
     doc.font('Helvetica-Bold').text(`Present: `, leftX + 320, boxY + 25, { continued: true });
@@ -236,7 +236,7 @@ function streamAttendancePdf(res, { session, roster, settings, mode = 'all' }) {
       .fontSize(8)
       .fillColor('#64748b')
       .text(
-        `Generated offline via Anexee Attendance Portal  |  Page ${i + 1} of ${range.count}`,
+        `Generated offline via ${settings.portalTitle || 'Offline Attendance Portal'}  |  Page ${i + 1} of ${range.count}`,
         leftX,
         doc.page.height - 26,
         { width: pageWidth, align: 'center' }

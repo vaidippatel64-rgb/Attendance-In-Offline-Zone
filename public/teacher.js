@@ -59,12 +59,24 @@
   const pdfAllCount = document.getElementById('pdfAllCount');
   const rosterTableBody = document.getElementById('rosterTableBody');
 
+  const teacherHeaderSub = document.getElementById('teacherHeaderSub');
+  const subjectChips = document.getElementById('subjectChips');
+  const brandingForm = document.getElementById('brandingForm');
+  const brandingMsg = document.getElementById('brandingMsg');
+  const portalTitleInput = document.getElementById('portalTitleInput');
+  const collegeNameInput = document.getElementById('collegeNameInput');
+  const departmentNameInput = document.getElementById('departmentNameInput');
+  const buildingNameInput = document.getElementById('buildingNameInput');
+  const defaultSubjectsInput = document.getElementById('defaultSubjectsInput');
+
   const manualSigPad = window.createSignaturePad(document.getElementById('manualSigCanvas'));
 
   let teacherPin = sessionStorage.getItem('nneb_teacher_pin') || '';
-  let state = { activeSession: null, sessions: [], roster: [] };
+  let state = { activeSession: null, sessions: [], roster: [], settings: null };
   let manualStudent = null;
   let pollTimer = null;
+  let brandingFormLoaded = false;
+  let lastBuildingDefault = '';
 
   dateInput.value = new Date().toISOString().slice(0, 10);
 
@@ -125,7 +137,7 @@
     liveTableCard.classList.remove('hidden');
 
     activeSubject.textContent = active.subjectName;
-    activeMeta.textContent = `Date: ${active.date}  •  Room: ${active.room || 'Anexee Building'}${
+    activeMeta.textContent = `Date: ${active.date}  •  Room: ${active.room || state.settings?.buildingName || 'Main Building'}${
       active.facultyName ? '  •  ' + active.facultyName : ''
     }`;
     boardCodeDisplay.textContent = active.boardCode;
@@ -273,10 +285,49 @@
     }
   }
 
+  function renderSettings() {
+    const s = state.settings;
+    if (!s) return;
+    document.title = `Teacher / CR Panel — ${s.portalTitle || 'Offline Attendance'}`;
+    if (teacherHeaderSub) {
+      teacherHeaderSub.textContent = [s.collegeName, s.buildingName].filter(Boolean).join(' • ') || s.portalTitle;
+    }
+
+    if (roomInput && (!roomInput.value.trim() || roomInput.value === lastBuildingDefault) && document.activeElement !== roomInput) {
+      roomInput.value = s.buildingName || 'Main Building';
+      lastBuildingDefault = roomInput.value;
+    }
+
+    if (subjectChips) {
+      subjectChips.innerHTML = '';
+      const subjects = Array.isArray(s.defaultSubjects) ? s.defaultSubjects : [];
+      for (const subj of subjects) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = subj;
+        chip.addEventListener('click', () => {
+          subjectInput.value = subj;
+        });
+        subjectChips.appendChild(chip);
+      }
+    }
+
+    if (!brandingFormLoaded && brandingForm) {
+      portalTitleInput.value = s.portalTitle || '';
+      collegeNameInput.value = s.collegeName || '';
+      departmentNameInput.value = s.departmentName || '';
+      buildingNameInput.value = s.buildingName || '';
+      defaultSubjectsInput.value = Array.isArray(s.defaultSubjects) ? s.defaultSubjects.join(', ') : '';
+      brandingFormLoaded = true;
+    }
+  }
+
   async function fetchState() {
     try {
       const res = await api('/api/teacher/state');
       state = await res.json();
+      renderSettings();
       renderActiveSession();
       renderHistory();
       renderRoster();
@@ -305,12 +356,7 @@
     });
   });
 
-  // Subject quick chips
-  document.querySelectorAll('.chip[data-subj]').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      subjectInput.value = chip.getAttribute('data-subj');
-    });
-  });
+  // Subject quick chips are rendered dynamically in renderSettings()
 
   // Login
   loginForm.addEventListener('submit', async (e) => {
@@ -523,6 +569,35 @@
     rosterMsg.className = 'alert alert-success';
     fetchState();
   });
+
+  // Save Branding & Customization
+  if (brandingForm) {
+    brandingForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      brandingMsg.classList.add('hidden');
+      const res = await api('/api/teacher/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          portalTitle: portalTitleInput.value.trim(),
+          collegeName: collegeNameInput.value.trim(),
+          departmentName: departmentNameInput.value.trim(),
+          buildingName: buildingNameInput.value.trim(),
+          defaultSubjects: defaultSubjectsInput.value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        brandingMsg.textContent = data.error || 'Could not save branding settings.';
+        brandingMsg.className = 'alert alert-error';
+        return;
+      }
+      state.settings = data.settings;
+      brandingFormLoaded = false;
+      renderSettings();
+      brandingMsg.textContent = 'Branding saved! Student portal and PDF exports now use these details.';
+      brandingMsg.className = 'alert alert-success';
+    });
+  }
 
   // Change PIN
   const changePinForm = document.getElementById('changePinForm');

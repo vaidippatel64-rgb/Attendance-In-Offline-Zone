@@ -7,13 +7,20 @@ const ROSTER_FILE = path.join(DATA_DIR, 'roster.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
-function buildDefaultRoster(count = 80) {
+const DEFAULT_SETTINGS = {
+  teacherPin: process.env.TEACHER_PIN || '1234',
+  portalTitle: 'Offline Attendance Portal',
+  collegeName: 'Your Institution Name',
+  departmentName: 'Department / Branch / Batch',
+  buildingName: 'Main Building',
+  defaultSubjects: ['Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']
+};
+
+function buildDefaultRoster(count = 30) {
   const roster = [];
-  const startRoll = 109080;
   for (let i = 0; i < count; i++) {
-    const rollNum = startRoll + i;
-    const rollNo = String(rollNum);
-    const enrollmentNo = `230280${rollNo}`;
+    const rollNo = String(i + 1).padStart(3, '0');
+    const enrollmentNo = `ENR${1001 + i}`;
     roster.push({
       enrollmentNo,
       rollNo,
@@ -59,7 +66,7 @@ class AttendanceStore {
     ensureDir();
     this.roster = readJsonSafe(ROSTER_FILE, null);
     if (!Array.isArray(this.roster) || this.roster.length === 0) {
-      this.roster = buildDefaultRoster(80);
+      this.roster = buildDefaultRoster();
       atomicWriteJson(ROSTER_FILE, this.roster);
     }
     this.rosterMtimeMs = fs.existsSync(ROSTER_FILE) ? fs.statSync(ROSTER_FILE).mtimeMs : 0;
@@ -69,14 +76,77 @@ class AttendanceStore {
       this.sessions = [];
     }
 
-    this.settings = readJsonSafe(SETTINGS_FILE, {
-      teacherPin: process.env.TEACHER_PIN || '1234',
-      collegeName: 'L.D. College of Engineering, Ahmedabad',
-      departmentName: 'B.Tech Electrical Engineering (Anexee Building)'
-    });
+    const savedSettings = readJsonSafe(SETTINGS_FILE, null);
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...(savedSettings && typeof savedSettings === 'object' ? savedSettings : {})
+    };
+    if (!Array.isArray(this.settings.defaultSubjects)) {
+      this.settings.defaultSubjects = [...DEFAULT_SETTINGS.defaultSubjects];
+    }
     if (!fs.existsSync(SETTINGS_FILE)) {
       atomicWriteJson(SETTINGS_FILE, this.settings);
     }
+  }
+
+  getPublicSettings() {
+    return {
+      portalTitle: this.settings.portalTitle || DEFAULT_SETTINGS.portalTitle,
+      collegeName: this.settings.collegeName || DEFAULT_SETTINGS.collegeName,
+      departmentName: this.settings.departmentName || '',
+      buildingName: this.settings.buildingName || DEFAULT_SETTINGS.buildingName,
+      defaultSubjects: Array.isArray(this.settings.defaultSubjects)
+        ? this.settings.defaultSubjects
+        : [...DEFAULT_SETTINGS.defaultSubjects]
+    };
+  }
+
+  updateBrandingSettings(input = {}) {
+    const cleanText = (val, maxLen, fallback) => {
+      if (val === undefined || val === null) return fallback;
+      return String(val).trim().slice(0, maxLen);
+    };
+
+    const portalTitle = cleanText(input.portalTitle, 80, this.settings.portalTitle);
+    const collegeName = cleanText(input.collegeName, 120, this.settings.collegeName);
+    const departmentName = cleanText(input.departmentName, 120, this.settings.departmentName);
+    const buildingName = cleanText(input.buildingName, 80, this.settings.buildingName);
+
+    if (!portalTitle) {
+      throw new Error('Portal Title cannot be empty.');
+    }
+    if (!collegeName) {
+      throw new Error('Institution / College Name cannot be empty.');
+    }
+
+    let defaultSubjects = this.settings.defaultSubjects;
+    if (input.defaultSubjects !== undefined) {
+      const rawList = Array.isArray(input.defaultSubjects)
+        ? input.defaultSubjects
+        : String(input.defaultSubjects || '').split(/[\r\n,]+/);
+      const seen = new Set();
+      defaultSubjects = [];
+      for (const item of rawList) {
+        const clean = String(item || '').trim().slice(0, 60);
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        defaultSubjects.push(clean);
+        if (defaultSubjects.length >= 12) break;
+      }
+    }
+
+    this.settings = {
+      ...this.settings,
+      portalTitle,
+      collegeName,
+      departmentName,
+      buildingName: buildingName || DEFAULT_SETTINGS.buildingName,
+      defaultSubjects
+    };
+    atomicWriteJson(SETTINGS_FILE, this.settings);
+    return this.getPublicSettings();
   }
 
   getRoster() {
@@ -200,13 +270,14 @@ class AttendanceStore {
     return pool[crypto.randomInt(0, pool.length)];
   }
 
-  startSession({ subjectName, date, room = 'Anexee Building', facultyName = '' }) {
+  startSession({ subjectName, date, room, facultyName = '' }) {
     const cleanSubject = String(subjectName || '').trim();
     if (!cleanSubject) {
       throw new Error('Subject Name is required.');
     }
 
     const cleanDate = String(date || '').trim() || new Date().toISOString().slice(0, 10);
+    const defaultRoom = this.settings.buildingName || DEFAULT_SETTINGS.buildingName;
 
     // Automatically close any previously open session so only one is active
     const now = new Date().toISOString();
@@ -221,7 +292,7 @@ class AttendanceStore {
       id: `sess_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
       subjectName: cleanSubject,
       date: cleanDate,
-      room: String(room || 'Anexee Building').trim(),
+      room: String(room || defaultRoom).trim(),
       facultyName: String(facultyName || '').trim(),
       boardCode: this.generateBoardCode(),
       status: 'open',

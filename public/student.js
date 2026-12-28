@@ -1,4 +1,6 @@
 (function () {
+  const studentHeaderTitle = document.getElementById('studentHeaderTitle');
+  const studentHeaderSub = document.getElementById('studentHeaderSub');
   const subjectText = document.getElementById('subjectText');
   const metaText = document.getElementById('metaText');
   const statusBadge = document.getElementById('statusBadge');
@@ -25,6 +27,12 @@
   let roster = [];
   let activeSession = null;
   let selectedStudent = null;
+  let portalSettings = {
+    portalTitle: 'Offline Attendance Portal',
+    collegeName: '',
+    departmentName: '',
+    buildingName: 'Main Building'
+  };
 
   function getDeviceId() {
     let id = localStorage.getItem('nneb_device_id');
@@ -163,7 +171,7 @@
     }
 
     subjectText.textContent = activeSession.subjectName;
-    metaText.textContent = `Date: ${activeSession.date}  •  Room: ${activeSession.room || 'Anexee Building'}${
+    metaText.textContent = `Date: ${activeSession.date}  •  Room: ${activeSession.room || portalSettings.buildingName || 'Main Building'}${
       activeSession.facultyName ? '  •  ' + activeSession.facultyName : ''
     }`;
     statusBadge.textContent = `Open (${activeSession.presentCount} marked)`;
@@ -181,10 +189,30 @@
     sigPad.resize();
   }
 
+  function applyBranding(data) {
+    const s = data.settings || data;
+    portalSettings = {
+      portalTitle: s.portalTitle || 'Offline Attendance Portal',
+      collegeName: s.collegeName || '',
+      departmentName: s.departmentName || '',
+      buildingName: s.buildingName || 'Main Building'
+    };
+    document.title = portalSettings.portalTitle;
+    if (studentHeaderTitle) {
+      studentHeaderTitle.textContent = portalSettings.collegeName
+        ? `${portalSettings.collegeName}${portalSettings.buildingName ? ' — ' + portalSettings.buildingName : ''}`
+        : portalSettings.portalTitle;
+    }
+    if (studentHeaderSub) {
+      studentHeaderSub.textContent = portalSettings.departmentName || portalSettings.portalTitle;
+    }
+  }
+
   async function loadInfo() {
     try {
       const res = await fetch('/api/info');
       const data = await res.json();
+      applyBranding(data);
       const prevId = activeSession ? activeSession.id : null;
       activeSession = data.activeSession;
       if ((activeSession && activeSession.id !== prevId) || roster.length !== data.totalStudents) {
@@ -192,7 +220,7 @@
       }
       renderSessionUI();
     } catch {
-      metaText.textContent = 'Unable to reach local server. Check Anexee Wi-Fi connection.';
+      metaText.textContent = 'Unable to reach local server. Check classroom Wi-Fi connection.';
     }
   }
 

@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Teacher / CR Panel — Anexee Attendance</title>
+  <title>Teacher / CR Panel — Offline Attendance</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div>
       <div class="topbar-title">Teacher / CR Control Panel</div>
-      <div class="topbar-sub">LDCE B.Tech Electrical • Anexee Building</div>
+      <div class="topbar-sub" id="teacherHeaderSub">Zero-Internet Classroom Portal</div>
     </div>
     <a class="topbar-link" href="/">Student View</a>
   </header>
@@ -34,8 +34,8 @@
       <div class="tabs">
         <button class="tab-btn active" data-tab="liveTab" type="button">Live Class</button>
         <button class="tab-btn" data-tab="historyTab" type="button">Past Sessions</button>
-        <button class="tab-btn" data-tab="rosterTab" type="button">Class Roster (<span id="rosterTabCount">81</span>)</button>
-        <button class="tab-btn" data-tab="settingsTab" type="button">PIN / Security</button>
+        <button class="tab-btn" data-tab="rosterTab" type="button">Class Roster (<span id="rosterTabCount">0</span>)</button>
+        <button class="tab-btn" data-tab="settingsTab" type="button">Settings &amp; PIN</button>
       </div>
 
       <!-- TAB 1: LIVE CLASS -->
@@ -47,14 +47,8 @@
           <form id="startSessionForm">
             <div class="field">
               <label for="subjectInput">Subject Name</label>
-              <input id="subjectInput" type="text" placeholder="e.g. Electrical Machines - I" required />
-              <div class="chip-row">
-                <button type="button" class="chip" data-subj="Electrical Machines - I">Electrical Machines - I</button>
-                <button type="button" class="chip" data-subj="Power Systems - I">Power Systems - I</button>
-                <button type="button" class="chip" data-subj="Control Systems">Control Systems</button>
-                <button type="button" class="chip" data-subj="Network Theory">Network Theory</button>
-                <button type="button" class="chip" data-subj="Power Electronics">Power Electronics</button>
-              </div>
+              <input id="subjectInput" type="text" placeholder="e.g. Mathematics - I" required />
+              <div id="subjectChips" class="chip-row"></div>
             </div>
             <div class="grid-2">
               <div class="field">
@@ -63,7 +57,7 @@
               </div>
               <div class="field">
                 <label for="roomInput">Room / Building</label>
-                <input id="roomInput" type="text" value="Anexee Building" />
+                <input id="roomInput" type="text" placeholder="e.g. Main Building / Room 101" />
               </div>
             </div>
             <div class="field">
@@ -111,7 +105,7 @@
           <div style="margin-top:14px;">
             <div style="display:flex; justify-content:space-between; font-weight:700;">
               <span>Present Count</span>
-              <span id="presentCounter">0 / 81</span>
+              <span id="presentCounter">0 / 0</span>
             </div>
             <div class="progress-track">
               <div id="presentProgress" class="progress-fill" style="width:0%"></div>
@@ -119,7 +113,7 @@
           </div>
 
           <div class="btn-row" style="margin-top:12px;">
-            <button id="pdfAllBtn" class="btn btn-success btn-sm" type="button">Download PDF (All <span id="pdfAllCount">81</span>)</button>
+            <button id="pdfAllBtn" class="btn btn-success btn-sm" type="button">Download PDF (All <span id="pdfAllCount">0</span>)</button>
             <button id="pdfPresentBtn" class="btn btn-outline btn-sm" type="button">Download PDF (Present Only)</button>
             <button id="csvBtn" class="btn btn-outline btn-sm" type="button">Download Excel CSV</button>
             <button id="toggleManualBtn" class="btn btn-primary btn-sm" type="button">+ Mark Manually (No Phone)</button>
@@ -205,7 +199,7 @@
           </p>
           <div id="rosterMsg" class="alert hidden"></div>
           <div class="field">
-            <textarea id="rosterTextarea" rows="8" placeholder="230280109001, 01, Aarav Patel"></textarea>
+            <textarea id="rosterTextarea" rows="8" placeholder="ENR1001, 001, Student Name"></textarea>
           </div>
           <button id="importRosterBtn" class="btn btn-primary" type="button">Save Class Roster</button>
         </div>
@@ -226,8 +220,38 @@
         </div>
       </div>
 
-      <!-- TAB 4: SETTINGS / PIN -->
+      <!-- TAB 4: SETTINGS & PIN -->
       <div id="settingsTab" class="hidden">
+        <div class="card">
+          <h2 class="card-title">Branding &amp; Customization</h2>
+          <p class="muted">Customize your institution, building/room name, and quick subject buttons directly from the browser—no code or file editing required.</p>
+          <div id="brandingMsg" class="alert hidden"></div>
+          <form id="brandingForm">
+            <div class="field">
+              <label for="portalTitleInput">Portal Title (Browser Tab &amp; PDF Footer)</label>
+              <input id="portalTitleInput" type="text" maxlength="80" placeholder="e.g. Offline Attendance Portal" required />
+            </div>
+            <div class="field">
+              <label for="collegeNameInput">Institution / College Name (Header &amp; PDF Title)</label>
+              <input id="collegeNameInput" type="text" maxlength="120" placeholder="e.g. Your College Name" required />
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="departmentNameInput">Department / Branch / Batch</label>
+                <input id="departmentNameInput" type="text" maxlength="120" placeholder="e.g. B.Tech Computer Science" />
+              </div>
+              <div class="field">
+                <label for="buildingNameInput">Default Building / Room Name</label>
+                <input id="buildingNameInput" type="text" maxlength="80" placeholder="e.g. Main Building" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="defaultSubjectsInput">Quick Subject Buttons (comma-separated, up to 12)</label>
+              <textarea id="defaultSubjectsInput" rows="2" placeholder="Mathematics - I, Physics, Data Structures"></textarea>
+            </div>
+            <button class="btn btn-primary" type="submit">Save Branding</button>
+          </form>
+        </div>
         <div class="card">
           <h2 class="card-title">Change Teacher / CR PIN</h2>
           <p class="muted">Change the PIN from the initial default so classmates cannot open this panel even if they visit <code>/teacher</code>.</p>
