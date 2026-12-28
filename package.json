@@ -2,6 +2,11 @@
   "name": "attendance-in-offline-zone",
   "version": "1.1.0",
   "description": "Zero-internet local Wi-Fi attendance portal with digital signatures, browser-based customization, and PDF/CSV export",
+  "author": {
+    "name": "Vaidip Patel",
+    "email": "355692067+vaidippatel64-rgb@users.noreply.github.com",
+    "url": "https://github.com/vaidippatel64-rgb"
+  },
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -188,6 +188,14 @@ node --check public/teacher.js
 node --check public/signature.js
 ```
 
+## Author
+
+**Vaidip Patel**  
+First-Year Electrical Engineering Student, LD College of Engineering
+
+- **GitHub:** [@vaidippatel64-rgb](https://github.com/vaidippatel64-rgb)
+- **Email:** `355692067+vaidippatel64-rgb@users.noreply.github.com`
+
 ## License
 
 [ISC](LICENSE) © 2026 `vaidippatel64-rgb`
