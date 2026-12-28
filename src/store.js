@@ -2,19 +2,38 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const ROSTER_FILE = path.join(DATA_DIR, 'roster.json');
-const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-
-const DEFAULT_SETTINGS = {
-  teacherPin: process.env.TEACHER_PIN || '1234',
+const DEFAULT_PUBLIC_SETTINGS = {
   portalTitle: 'Offline Attendance Portal',
   collegeName: 'Your Institution Name',
   departmentName: 'Department / Branch / Batch',
   buildingName: 'Main Building',
   defaultSubjects: ['Subject 1', 'Subject 2', 'Subject 3', 'Subject 4']
 };
+
+function hashPin(pin, saltHex = crypto.randomBytes(16).toString('hex')) {
+  const derived = crypto.scryptSync(String(pin), saltHex, 32).toString('hex');
+  return `scrypt$${saltHex}$${derived}`;
+}
+
+function verifyPinHash(pin, storedHash) {
+  if (typeof storedHash !== 'string' || !storedHash.startsWith('scrypt$')) {
+    return false;
+  }
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || !parts[1] || !parts[2]) {
+    return false;
+  }
+  try {
+    const expectedBuf = Buffer.from(parts[2], 'hex');
+    const actualBuf = crypto.scryptSync(String(pin || '').trim(), parts[1], expectedBuf.length);
+    if (actualBuf.length !== expectedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
 
 function buildDefaultRoster(count = 30) {
   const roster = [];
@@ -30,12 +49,6 @@ function buildDefaultRoster(count = 30) {
   return roster;
 }
 
-function ensureDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
 function readJsonSafe(filePath, fallback) {
   try {
     if (!fs.existsSync(filePath)) return fallback;
@@ -47,57 +60,103 @@ function readJsonSafe(filePath, fallback) {
   }
 }
 
-let writeChain = Promise.resolve();
-function atomicWriteJson(filePath, data) {
-  const payload = JSON.stringify(data, null, 2);
-  writeChain = writeChain.then(() => {
-    ensureDir();
-    const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmpPath, payload, 'utf8');
-    fs.renameSync(tmpPath, filePath);
-  }).catch((err) => {
-    console.error(`Failed writing ${filePath}:`, err.message);
-  });
-  return writeChain;
-}
-
 class AttendanceStore {
-  constructor() {
-    ensureDir();
-    this.roster = readJsonSafe(ROSTER_FILE, null);
+  constructor({ dataDir } = {}) {
+    this.dataDir = dataDir || process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+    this.rosterFile = path.join(this.dataDir, 'roster.json');
+    this.sessionsFile = path.join(this.dataDir, 'sessions.json');
+    this.settingsFile = path.join(this.dataDir, 'settings.json');
+    this._writeChain = Promise.resolve();
+
+    this._ensureDir();
+    this.roster = readJsonSafe(this.rosterFile, null);
     if (!Array.isArray(this.roster) || this.roster.length === 0) {
       this.roster = buildDefaultRoster();
-      atomicWriteJson(ROSTER_FILE, this.roster);
+      this._atomicWriteJson(this.rosterFile, this.roster);
     }
-    this.rosterMtimeMs = fs.existsSync(ROSTER_FILE) ? fs.statSync(ROSTER_FILE).mtimeMs : 0;
+    this.rosterMtimeMs = fs.existsSync(this.rosterFile) ? fs.statSync(this.rosterFile).mtimeMs : 0;
 
-    this.sessions = readJsonSafe(SESSIONS_FILE, []);
+    this.sessions = readJsonSafe(this.sessionsFile, []);
     if (!Array.isArray(this.sessions)) {
       this.sessions = [];
     }
 
-    const savedSettings = readJsonSafe(SETTINGS_FILE, null);
-    this.settings = {
-      ...DEFAULT_SETTINGS,
+    const savedSettings = readJsonSafe(this.settingsFile, null);
+    const merged = {
+      ...DEFAULT_PUBLIC_SETTINGS,
       ...(savedSettings && typeof savedSettings === 'object' ? savedSettings : {})
     };
-    if (!Array.isArray(this.settings.defaultSubjects)) {
-      this.settings.defaultSubjects = [...DEFAULT_SETTINGS.defaultSubjects];
+    if (!Array.isArray(merged.defaultSubjects)) {
+      merged.defaultSubjects = [...DEFAULT_PUBLIC_SETTINGS.defaultSubjects];
     }
-    if (!fs.existsSync(SETTINGS_FILE)) {
-      atomicWriteJson(SETTINGS_FILE, this.settings);
+
+    let shouldPersistSettings = !fs.existsSync(this.settingsFile);
+    if (typeof merged.teacherPinHash === 'string' && merged.teacherPinHash.startsWith('scrypt$')) {
+      if ('teacherPin' in merged) {
+        delete merged.teacherPin;
+        shouldPersistSettings = true;
+      }
+    } else if (savedSettings && savedSettings.teacherPin !== undefined && String(savedSettings.teacherPin).trim() !== '') {
+      merged.teacherPinHash = hashPin(String(savedSettings.teacherPin).trim());
+      delete merged.teacherPin;
+      shouldPersistSettings = true;
+    } else {
+      const initialPin = String(process.env.TEACHER_PIN || '1234').trim();
+      merged.teacherPinHash = hashPin(initialPin);
+      delete merged.teacherPin;
+      shouldPersistSettings = true;
     }
+
+    this.settings = merged;
+    if (shouldPersistSettings) {
+      this._atomicWriteJson(this.settingsFile, this.settings);
+    }
+  }
+
+  _ensureDir() {
+    if (!fs.existsSync(this.dataDir)) {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+    }
+  }
+
+  _atomicWriteJson(filePath, data) {
+    const payload = JSON.stringify(data, null, 2);
+    this._writeChain = this._writeChain.then(() => {
+      this._ensureDir();
+      const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(2).toString('hex')}.tmp`;
+      try {
+        fs.writeFileSync(tmpPath, payload, 'utf8');
+        fs.renameSync(tmpPath, filePath);
+        if (filePath === this.rosterFile) {
+          this.rosterMtimeMs = fs.statSync(filePath).mtimeMs;
+        }
+      } catch (err) {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup failure
+        }
+        throw err;
+      }
+    }).catch((err) => {
+      console.error(`Failed writing ${filePath}:`, err.message);
+    });
+    return this._writeChain;
+  }
+
+  async flush() {
+    await this._writeChain;
   }
 
   getPublicSettings() {
     return {
-      portalTitle: this.settings.portalTitle || DEFAULT_SETTINGS.portalTitle,
-      collegeName: this.settings.collegeName || DEFAULT_SETTINGS.collegeName,
+      portalTitle: this.settings.portalTitle || DEFAULT_PUBLIC_SETTINGS.portalTitle,
+      collegeName: this.settings.collegeName || DEFAULT_PUBLIC_SETTINGS.collegeName,
       departmentName: this.settings.departmentName || '',
-      buildingName: this.settings.buildingName || DEFAULT_SETTINGS.buildingName,
+      buildingName: this.settings.buildingName || DEFAULT_PUBLIC_SETTINGS.buildingName,
       defaultSubjects: Array.isArray(this.settings.defaultSubjects)
         ? this.settings.defaultSubjects
-        : [...DEFAULT_SETTINGS.defaultSubjects]
+        : [...DEFAULT_PUBLIC_SETTINGS.defaultSubjects]
     };
   }
 
@@ -142,19 +201,19 @@ class AttendanceStore {
       portalTitle,
       collegeName,
       departmentName,
-      buildingName: buildingName || DEFAULT_SETTINGS.buildingName,
+      buildingName: buildingName || DEFAULT_PUBLIC_SETTINGS.buildingName,
       defaultSubjects
     };
-    atomicWriteJson(SETTINGS_FILE, this.settings);
+    this._atomicWriteJson(this.settingsFile, this.settings);
     return this.getPublicSettings();
   }
 
   getRoster() {
     try {
-      if (fs.existsSync(ROSTER_FILE)) {
-        const mtime = fs.statSync(ROSTER_FILE).mtimeMs;
+      if (fs.existsSync(this.rosterFile)) {
+        const mtime = fs.statSync(this.rosterFile).mtimeMs;
         if (mtime !== this.rosterMtimeMs) {
-          const fresh = readJsonSafe(ROSTER_FILE, null);
+          const fresh = readJsonSafe(this.rosterFile, null);
           if (Array.isArray(fresh) && fresh.length > 0) {
             this.roster = fresh;
             this.rosterMtimeMs = mtime;
@@ -203,7 +262,6 @@ class AttendanceStore {
       const [enrollmentNo, rollNo, ...nameParts] = parts;
       const name = nameParts.join(' ').trim();
 
-      // Skip header row if user pasted CSV headers
       if (
         idx === 0 &&
         /enroll/i.test(enrollmentNo) &&
@@ -228,7 +286,7 @@ class AttendanceStore {
     }
 
     this.roster = parsed;
-    atomicWriteJson(ROSTER_FILE, this.roster);
+    this._atomicWriteJson(this.rosterFile, this.roster);
     return this.roster;
   }
 
@@ -277,9 +335,8 @@ class AttendanceStore {
     }
 
     const cleanDate = String(date || '').trim() || new Date().toISOString().slice(0, 10);
-    const defaultRoom = this.settings.buildingName || DEFAULT_SETTINGS.buildingName;
+    const defaultRoom = this.settings.buildingName || DEFAULT_PUBLIC_SETTINGS.buildingName;
 
-    // Automatically close any previously open session so only one is active
     const now = new Date().toISOString();
     for (const s of this.sessions) {
       if (s.status === 'open') {
@@ -302,7 +359,7 @@ class AttendanceStore {
     };
 
     this.sessions.unshift(session);
-    atomicWriteJson(SESSIONS_FILE, this.sessions);
+    this._atomicWriteJson(this.sessionsFile, this.sessions);
     return session;
   }
 
@@ -320,7 +377,7 @@ class AttendanceStore {
     } else {
       session.boardCode = this.generateBoardCode(session.boardCode);
     }
-    atomicWriteJson(SESSIONS_FILE, this.sessions);
+    this._atomicWriteJson(this.sessionsFile, this.sessions);
     return session;
   }
 
@@ -331,7 +388,7 @@ class AttendanceStore {
     }
     session.status = 'closed';
     session.closedAt = new Date().toISOString();
-    atomicWriteJson(SESSIONS_FILE, this.sessions);
+    this._atomicWriteJson(this.sessionsFile, this.sessions);
     return session;
   }
 
@@ -410,7 +467,7 @@ class AttendanceStore {
     };
 
     session.entries.push(entry);
-    atomicWriteJson(SESSIONS_FILE, this.sessions);
+    this._atomicWriteJson(this.sessionsFile, this.sessions);
 
     return { ok: true, status: 201, entry, session };
   }
@@ -449,7 +506,7 @@ class AttendanceStore {
     };
 
     session.entries.push(entry);
-    atomicWriteJson(SESSIONS_FILE, this.sessions);
+    this._atomicWriteJson(this.sessionsFile, this.sessions);
     return { ok: true, status: 201, entry };
   }
 
@@ -459,14 +516,14 @@ class AttendanceStore {
     const before = session.entries.length;
     session.entries = session.entries.filter((e) => e.enrollmentNo !== enrollmentNo);
     if (session.entries.length !== before) {
-      atomicWriteJson(SESSIONS_FILE, this.sessions);
+      this._atomicWriteJson(this.sessionsFile, this.sessions);
       return true;
     }
     return false;
   }
 
   verifyTeacherPin(pin) {
-    return String(pin || '').trim() === String(this.settings.teacherPin);
+    return verifyPinHash(pin, this.settings.teacherPinHash);
   }
 
   updateTeacherPin(newPin) {
@@ -474,10 +531,11 @@ class AttendanceStore {
     if (clean.length < 4 || clean.length > 12) {
       throw new Error('PIN must be 4 to 12 characters.');
     }
-    this.settings.teacherPin = clean;
-    atomicWriteJson(SETTINGS_FILE, this.settings);
+    this.settings.teacherPinHash = hashPin(clean);
+    delete this.settings.teacherPin;
+    this._atomicWriteJson(this.settingsFile, this.settings);
     return true;
   }
 }
 
-module.exports = { AttendanceStore };
+module.exports = { AttendanceStore, hashPin, verifyPinHash };

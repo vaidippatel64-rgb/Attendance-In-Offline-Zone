@@ -122,7 +122,7 @@
 
   function renderActiveSession() {
     const active = state.activeSession;
-    const total = state.roster.length || 80;
+    const total = state.roster.length;
 
     if (!active) {
       startSessionCard.classList.remove('hidden');
